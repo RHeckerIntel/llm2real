@@ -1,0 +1,811 @@
+{
+  "dataset": {
+    "repo": "rhecker/well-plate-handling-prototype",
+    "task": "pick well plate from hotel transfer to other hand and place in imaging device and close it. Open the device and return well plate to hotel",
+    "robot_type": "BimanualOpenArm_Follower",
+    "fps": 30,
+    "episodes": 39,
+    "segmented_episodes": 39,
+    "medoid_episode": 24,
+    "cameras": [
+      "right",
+      "overhead",
+      "left"
+    ]
+  },
+  "joint_names": [
+    "left_shoulder_pitch",
+    "left_shoulder_roll",
+    "left_shoulder_yaw",
+    "left_elbow",
+    "left_wrist_yaw",
+    "left_wrist_pitch",
+    "left_wrist_roll",
+    "left_gripper",
+    "right_shoulder_pitch",
+    "right_shoulder_roll",
+    "right_shoulder_yaw",
+    "right_elbow",
+    "right_wrist_yaw",
+    "right_wrist_pitch",
+    "right_wrist_roll",
+    "right_gripper"
+  ],
+  "workspace": {
+    "left": {
+      "shoulder_pitch": [
+        -41.2,
+        48.8
+      ],
+      "shoulder_roll": [
+        -51.1,
+        -2.0
+      ],
+      "shoulder_yaw": [
+        -23.8,
+        66.3
+      ],
+      "elbow": [
+        40.2,
+        130.0
+      ],
+      "wrist_yaw": [
+        -75.3,
+        8.9
+      ],
+      "wrist_pitch": [
+        -29.5,
+        38.9
+      ],
+      "wrist_roll": [
+        -45.5,
+        30.5
+      ],
+      "gripper": [
+        38.7,
+        60.1
+      ]
+    },
+    "right": {
+      "shoulder_pitch": [
+        -43.1,
+        64.8
+      ],
+      "shoulder_roll": [
+        4.5,
+        61.7
+      ],
+      "shoulder_yaw": [
+        -77.4,
+        37.2
+      ],
+      "elbow": [
+        49.2,
+        128.6
+      ],
+      "wrist_yaw": [
+        -46.4,
+        36.4
+      ],
+      "wrist_pitch": [
+        -17.4,
+        35.5
+      ],
+      "wrist_roll": [
+        3.9,
+        83.1
+      ],
+      "gripper": [
+        -43.9,
+        -2.4
+      ]
+    }
+  },
+  "gripper": {
+    "left": {
+      "open": 60.0,
+      "grasp_command": 21.0,
+      "holding_position": 39.3,
+      "closing_direction": "decreasing",
+      "closed_threshold": 50.0
+    },
+    "right": {
+      "open": -42.0,
+      "grasp_command": -23.6,
+      "holding_position": -38.5,
+      "closing_direction": "increasing",
+      "closed_threshold": -32.0
+    }
+  },
+  "keyframe_timing": {
+    "home": {
+      "mean_s": 0.0,
+      "std_s": 0.0
+    },
+    "hotel_grasp": {
+      "mean_s": 2.7,
+      "std_s": 0.6
+    },
+    "transfer_left_release": {
+      "mean_s": 7.0,
+      "std_s": 1.2
+    },
+    "transfer_right_grasp": {
+      "mean_s": 10.9,
+      "std_s": 1.6
+    },
+    "device_release": {
+      "mean_s": 15.7,
+      "std_s": 2.1
+    },
+    "retrieve_right_grasp": {
+      "mean_s": 29.8,
+      "std_s": 4.6
+    },
+    "table_right_release": {
+      "mean_s": 33.2,
+      "std_s": 3.6
+    },
+    "return_left_grasp": {
+      "mean_s": 36.9,
+      "std_s": 2.8
+    },
+    "hotel_release": {
+      "mean_s": 44.1,
+      "std_s": 4.0
+    },
+    "end": {
+      "mean_s": 46.3,
+      "std_s": 3.8
+    }
+  },
+  "poses": {
+    "home": {
+      "description": "start of the episode, both arms at rest",
+      "joints": [
+        34.7,
+        -26.7,
+        -5.0,
+        111.8,
+        -27.0,
+        13.4,
+        -0.5,
+        59.9,
+        -24.2,
+        19.6,
+        10.2,
+        113.8,
+        18.5,
+        3.4,
+        36.2,
+        -42.0
+      ]
+    },
+    "hotel_grasp": {
+      "description": "left gripper closes on the plate in the hotel",
+      "joints": [
+        -23.7,
+        -20.2,
+        19.9,
+        73.4,
+        -25.9,
+        1.3,
+        9.3,
+        52.4,
+        -22.2,
+        21.4,
+        4.7,
+        112.2,
+        18.1,
+        3.8,
+        32.9,
+        -42.0
+      ]
+    },
+    "hotel_grasp_approach": {
+      "description": "1.0 s before: left gripper closes on the plate in the hotel",
+      "joints": [
+        -11.6,
+        -23.1,
+        15.1,
+        89.3,
+        -24.6,
+        -2.2,
+        11.4,
+        59.9,
+        -21.9,
+        20.5,
+        5.1,
+        111.2,
+        16.7,
+        4.0,
+        34.2,
+        -42.0
+      ]
+    },
+    "transfer_left_release": {
+      "description": "left arm has set the plate upright in the open right gripper and opens",
+      "joints": [
+        -0.4,
+        -18.3,
+        43.3,
+        78.9,
+        -9.9,
+        19.2,
+        -21.2,
+        42.7,
+        30.3,
+        31.1,
+        -39.8,
+        102.3,
+        -9.2,
+        18.7,
+        79.8,
+        -42.0
+      ]
+    },
+    "transfer_right_grasp": {
+      "description": "right gripper closes on the plate (stalls on it)",
+      "joints": [
+        17.9,
+        -34.0,
+        32.3,
+        107.3,
+        -8.9,
+        16.5,
+        -9.7,
+        59.9,
+        37.4,
+        17.1,
+        -61.3,
+        81.0,
+        -38.6,
+        19.0,
+        80.5,
+        -39.4
+      ]
+    },
+    "device_release": {
+      "description": "right gripper opens; plate placed in the imaging device",
+      "joints": [
+        24.4,
+        -33.8,
+        30.4,
+        107.1,
+        -10.9,
+        19.6,
+        -10.6,
+        59.9,
+        42.5,
+        43.5,
+        -49.5,
+        67.7,
+        -19.5,
+        3.8,
+        78.7,
+        -38.6
+      ]
+    },
+    "device_release_approach": {
+      "description": "1.5 s before: right gripper opens; plate placed in the imaging device",
+      "joints": [
+        24.1,
+        -33.8,
+        30.2,
+        106.6,
+        -10.4,
+        19.6,
+        -10.6,
+        59.9,
+        48.0,
+        47.2,
+        -53.9,
+        72.4,
+        -14.0,
+        6.3,
+        79.5,
+        -38.4
+      ]
+    },
+    "retrieve_right_grasp": {
+      "description": "after closing/opening the lid, right gripper closes on the plate in the device",
+      "joints": [
+        24.3,
+        -32.1,
+        32.9,
+        105.0,
+        -17.3,
+        20.0,
+        -12.5,
+        59.9,
+        36.6,
+        37.1,
+        -36.2,
+        68.1,
+        -31.9,
+        2.0,
+        81.3,
+        -39.6
+      ]
+    },
+    "table_right_release": {
+      "description": "right arm has put the plate down on the table and opens",
+      "joints": [
+        17.4,
+        -31.0,
+        29.6,
+        103.0,
+        -18.7,
+        14.4,
+        -15.7,
+        59.9,
+        40.0,
+        13.3,
+        -59.7,
+        72.5,
+        -37.6,
+        14.5,
+        80.0,
+        -38.7
+      ]
+    },
+    "return_left_grasp": {
+      "description": "left gripper closes on the plate lying on the table",
+      "joints": [
+        -2.6,
+        -15.7,
+        40.9,
+        75.0,
+        -10.8,
+        18.4,
+        -19.1,
+        53.1,
+        4.6,
+        39.8,
+        1.2,
+        104.0,
+        7.9,
+        12.4,
+        79.8,
+        -42.0
+      ]
+    },
+    "return_left_grasp_approach": {
+      "description": "1.0 s before: left gripper closes on the plate lying on the table",
+      "joints": [
+        2.3,
+        -21.0,
+        36.4,
+        82.2,
+        -13.7,
+        16.9,
+        -21.1,
+        59.9,
+        7.7,
+        39.8,
+        -5.5,
+        101.8,
+        7.8,
+        13.5,
+        79.8,
+        -42.0
+      ]
+    },
+    "hotel_release": {
+      "description": "left gripper opens; plate back in the hotel",
+      "joints": [
+        -19.6,
+        -21.4,
+        17.5,
+        78.0,
+        -23.7,
+        1.0,
+        11.7,
+        41.2,
+        7.0,
+        30.1,
+        -4.6,
+        98.1,
+        15.1,
+        4.9,
+        59.1,
+        -42.0
+      ]
+    },
+    "hotel_release_approach": {
+      "description": "1.0 s before: left gripper opens; plate back in the hotel",
+      "joints": [
+        -18.4,
+        -21.5,
+        16.2,
+        81.7,
+        -25.0,
+        -3.0,
+        11.7,
+        39.1,
+        6.9,
+        29.5,
+        -5.0,
+        96.9,
+        14.1,
+        5.0,
+        58.9,
+        -42.0
+      ]
+    },
+    "end": {
+      "description": "end of the episode",
+      "joints": [
+        33.5,
+        -29.9,
+        4.1,
+        109.9,
+        -25.6,
+        20.5,
+        1.0,
+        59.9,
+        -6.8,
+        24.4,
+        2.4,
+        103.8,
+        20.4,
+        4.7,
+        54.4,
+        -42.0
+      ]
+    }
+  },
+  "pose_spread_deg": {
+    "home": [
+      8.4,
+      5.7,
+      10.9,
+      9.1,
+      8.2,
+      12.6,
+      11.5,
+      1.2,
+      10.0,
+      5.5,
+      11.3,
+      8.5,
+      7.3,
+      7.1,
+      13.5,
+      0.4
+    ],
+    "hotel_grasp": [
+      9.2,
+      8.6,
+      9.6,
+      20.2,
+      8.9,
+      16.6,
+      8.8,
+      2.3,
+      12.8,
+      5.6,
+      13.8,
+      9.2,
+      6.2,
+      7.9,
+      13.6,
+      0.2
+    ],
+    "hotel_grasp_approach": [
+      13.8,
+      8.2,
+      11.7,
+      20.0,
+      10.1,
+      16.8,
+      9.9,
+      2.2,
+      13.2,
+      5.4,
+      14.1,
+      9.5,
+      6.3,
+      8.2,
+      13.4,
+      0.2
+    ],
+    "transfer_left_release": [
+      7.6,
+      7.6,
+      10.3,
+      8.2,
+      8.5,
+      10.9,
+      10.0,
+      2.5,
+      23.8,
+      7.9,
+      29.5,
+      9.2,
+      14.9,
+      9.1,
+      15.5,
+      0.1
+    ],
+    "transfer_right_grasp": [
+      12.3,
+      5.9,
+      20.4,
+      8.3,
+      12.7,
+      9.7,
+      15.5,
+      1.2,
+      6.9,
+      7.4,
+      7.4,
+      7.0,
+      7.0,
+      9.0,
+      1.6,
+      2.1
+    ],
+    "device_release": [
+      10.9,
+      5.9,
+      17.6,
+      8.7,
+      11.3,
+      10.3,
+      14.6,
+      1.1,
+      8.8,
+      5.0,
+      11.1,
+      8.9,
+      8.2,
+      8.1,
+      3.5,
+      0.8
+    ],
+    "device_release_approach": [
+      10.8,
+      5.9,
+      17.4,
+      8.8,
+      11.2,
+      10.2,
+      14.6,
+      1.1,
+      9.1,
+      5.3,
+      10.9,
+      8.4,
+      7.4,
+      8.0,
+      2.5,
+      0.8
+    ],
+    "retrieve_right_grasp": [
+      10.5,
+      5.7,
+      15.7,
+      8.5,
+      12.0,
+      9.8,
+      15.1,
+      0.8,
+      7.3,
+      6.6,
+      7.4,
+      9.9,
+      12.1,
+      8.3,
+      5.7,
+      2.6
+    ],
+    "table_right_release": [
+      9.9,
+      5.3,
+      11.5,
+      8.7,
+      8.8,
+      8.8,
+      14.3,
+      0.7,
+      15.8,
+      8.6,
+      24.1,
+      9.3,
+      16.9,
+      7.9,
+      13.0,
+      3.8
+    ],
+    "return_left_grasp": [
+      5.8,
+      5.3,
+      5.1,
+      5.1,
+      5.1,
+      9.3,
+      6.3,
+      2.4,
+      15.5,
+      7.7,
+      21.0,
+      10.6,
+      12.6,
+      5.7,
+      4.1,
+      2.5
+    ],
+    "return_left_grasp_approach": [
+      6.7,
+      5.5,
+      6.1,
+      6.2,
+      6.3,
+      9.4,
+      7.6,
+      1.1,
+      15.2,
+      7.5,
+      19.3,
+      10.2,
+      11.4,
+      5.7,
+      4.7,
+      2.8
+    ],
+    "hotel_release": [
+      16.7,
+      11.0,
+      12.1,
+      15.3,
+      15.1,
+      14.8,
+      9.1,
+      2.6,
+      16.1,
+      7.0,
+      16.7,
+      15.6,
+      7.4,
+      5.4,
+      9.8,
+      0.1
+    ],
+    "hotel_release_approach": [
+      12.6,
+      11.3,
+      12.2,
+      15.4,
+      15.8,
+      14.7,
+      9.7,
+      5.0,
+      16.0,
+      7.2,
+      16.9,
+      16.5,
+      7.0,
+      5.2,
+      10.0,
+      0.1
+    ],
+    "end": [
+      8.3,
+      5.4,
+      12.2,
+      8.1,
+      8.2,
+      9.9,
+      6.6,
+      3.2,
+      11.8,
+      6.7,
+      12.5,
+      11.2,
+      5.1,
+      6.5,
+      9.0,
+      0.1
+    ]
+  },
+  "motions": {
+    "home__to__hotel_grasp": {
+      "frames": 71,
+      "duration_s": 2.33,
+      "episode": 24
+    },
+    "hotel_grasp__to__transfer_left_release": {
+      "frames": 137,
+      "duration_s": 4.53,
+      "episode": 24
+    },
+    "transfer_left_release__to__transfer_right_grasp": {
+      "frames": 80,
+      "duration_s": 2.63,
+      "episode": 24
+    },
+    "transfer_right_grasp__to__device_release": {
+      "frames": 163,
+      "duration_s": 5.4,
+      "episode": 24
+    },
+    "device_release__to__retrieve_right_grasp": {
+      "frames": 403,
+      "duration_s": 13.4,
+      "episode": 24
+    },
+    "retrieve_right_grasp__to__table_right_release": {
+      "frames": 93,
+      "duration_s": 3.07,
+      "episode": 24
+    },
+    "table_right_release__to__return_left_grasp": {
+      "frames": 89,
+      "duration_s": 2.93,
+      "episode": 24
+    },
+    "return_left_grasp__to__hotel_release": {
+      "frames": 199,
+      "duration_s": 6.6,
+      "episode": 24
+    },
+    "hotel_release__to__end": {
+      "frames": 68,
+      "duration_s": 2.23,
+      "episode": 24
+    }
+  },
+  "reference_frames": {
+    "home": [
+      "home_right.jpg",
+      "home_overhead.jpg",
+      "home_left.jpg"
+    ],
+    "hotel_grasp": [
+      "hotel_grasp_right.jpg",
+      "hotel_grasp_overhead.jpg",
+      "hotel_grasp_left.jpg"
+    ],
+    "transfer_left_release": [
+      "transfer_left_release_right.jpg",
+      "transfer_left_release_overhead.jpg",
+      "transfer_left_release_left.jpg"
+    ],
+    "transfer_right_grasp": [
+      "transfer_right_grasp_right.jpg",
+      "transfer_right_grasp_overhead.jpg",
+      "transfer_right_grasp_left.jpg"
+    ],
+    "device_release": [
+      "device_release_right.jpg",
+      "device_release_overhead.jpg",
+      "device_release_left.jpg"
+    ],
+    "retrieve_right_grasp": [
+      "retrieve_right_grasp_right.jpg",
+      "retrieve_right_grasp_overhead.jpg",
+      "retrieve_right_grasp_left.jpg"
+    ],
+    "table_right_release": [
+      "table_right_release_right.jpg",
+      "table_right_release_overhead.jpg",
+      "table_right_release_left.jpg"
+    ],
+    "return_left_grasp": [
+      "return_left_grasp_right.jpg",
+      "return_left_grasp_overhead.jpg",
+      "return_left_grasp_left.jpg"
+    ],
+    "hotel_release": [
+      "hotel_release_right.jpg",
+      "hotel_release_overhead.jpg",
+      "hotel_release_left.jpg"
+    ],
+    "end": [
+      "end_right.jpg",
+      "end_overhead.jpg",
+      "end_left.jpg"
+    ]
+  }
+}

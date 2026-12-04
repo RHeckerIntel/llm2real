@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "llm2real"
+version = "0.1.0"
+description = "Let an LLM drive a bimanual OpenArm through a safe, dataset-informed tool harness"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.24",
+    "pyyaml>=6",
+    "pillow>=10",
+]
+
+[project.optional-dependencies]
+# Dataset analysis (llm2real analyze)
+analysis = ["pandas>=2", "pyarrow>=14", "huggingface_hub>=0.24"]
+# Claude Code / any MCP client talks to the harness through this (llm2real mcp)
+mcp = ["mcp>=1.2"]
+# Standalone Claude API agent loop (llm2real agent)
+agent = ["anthropic>=1.0"]
+dev = ["pytest>=8"]
+# The real robot needs physicalai + the OpenArm plugin from the rhecker/openarm branch.
+# See README "Robot PC setup"; they are not listed here because the plugin is not on PyPI.
+
+[project.scripts]
+llm2real = "llm2real.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["llm2real"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

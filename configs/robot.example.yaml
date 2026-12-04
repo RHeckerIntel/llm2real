@@ -1,0 +1,39 @@
+# llm2real harness configuration. Copy to configs/robot.yaml and edit the CHANGE_ME values.
+# The camera names (overhead, left, right) match the dataset so reference frames line up.
+
+robot:
+  backend: openarm            # openarm (real robot via physicalai) | sim (no hardware)
+  left:
+    port: can1                # CHANGE_ME: left follower SocketCAN interface
+    max_relative_target: 5.0  # plugin-side cap per command step (deg); keep small, we stream targets
+  right:
+    port: can0                # CHANGE_ME: right follower SocketCAN interface
+    max_relative_target: 5.0
+  # Extra keyword arguments for physicalai_openarm_plugin.OpenArmFollower (both arms), e.g.:
+  # follower_kwargs: {can_adapter: socketcan, control_hz: 200.0}
+
+cameras:                      # passed to physicalai.capture.create_camera(type, **kwargs)
+  overhead: {type: uvc, device: /dev/video4, width: 640, height: 480, fps: 30}  # CHANGE_ME
+  left:     {type: uvc, device: /dev/video0, width: 960, height: 600, fps: 30}  # CHANGE_ME (left wrist)
+  right:    {type: uvc, device: /dev/video2, width: 960, height: 600, fps: 30}  # CHANGE_ME (right wrist)
+
+safety:
+  max_speed_deg_s: 30         # arm joints; the slowest-allowed speed decides each move's duration
+  max_gripper_speed_deg_s: 60
+  max_move_deg: 45            # largest single-joint change one move_arm/nudge_arm call may request
+  enforce_workspace: true     # reject targets outside the range seen in the dataset (+ margin)
+  workspace_margin_deg: 10
+  abort_tracking_error_deg: 20  # stop and hold if a joint lags its setpoint by more than this
+  confirm_motions: false      # true: the server asks the operator (y/n) before every motion
+  control_hz: 50              # rate at which the harness streams interpolated setpoints
+
+images:
+  max_width: 640              # images sent to the LLM are downscaled to this width
+  jpeg_quality: 70
+
+server:
+  host: 127.0.0.1             # keep on localhost and use an SSH tunnel from the LLM machine
+  port: 8765
+  token: null                 # optional shared secret, sent as X-Token header
+
+assets: assets                # output of `llm2real analyze` (poses, motions, reference frames)
