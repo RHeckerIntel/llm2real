@@ -20,6 +20,9 @@ class Backend(Protocol):
     def read_state(self) -> np.ndarray: ...
     def send(self, target: np.ndarray, goal_time: float) -> None: ...
     def read_images(self, names: list[str]) -> dict[str, np.ndarray]: ...
+    def read_depth(self, names: list[str]) -> dict[str, np.ndarray]:
+        """Depth in metres aligned to the colour image (0 = no reading); {} if unsupported."""
+        ...
 
 
 class OpenArmBackend:
@@ -48,11 +51,19 @@ class OpenArmBackend:
                 kwargs = dict(cam_cfg)
                 self.cameras[name] = create_camera(kwargs.pop("type"), **kwargs)
         self.camera_names = list(self.cameras)
+        self._depth_scale: dict[str, float] = {}
 
     def connect(self) -> None:  # pragma: no cover - hardware path
         self.robot.connect()
-        for cam in self.cameras.values():
+        for name, cam in self.cameras.items():
             cam.connect()
+            pipeline = getattr(cam, "_pipeline", None)
+            if pipeline is not None:  # RealSense: remember metres per depth unit
+                try:
+                    sensor = pipeline.get_active_profile().get_device().first_depth_sensor()
+                    self._depth_scale[name] = float(sensor.get_depth_scale())
+                except Exception:  # noqa: BLE001 - no depth stream
+                    pass
 
     def disconnect(self) -> None:  # pragma: no cover - hardware path
         for cam in self.cameras.values():
@@ -70,6 +81,22 @@ class OpenArmBackend:
 
     def read_images(self, names: list[str]) -> dict[str, np.ndarray]:  # pragma: no cover - hardware path
         return {n: self.cameras[n].read_latest().data for n in names if n in self.cameras}
+
+    def read_depth(self, names: list[str]) -> dict[str, np.ndarray]:  # pragma: no cover - hardware path
+        """Latest RealSense depth (metres, aligned to colour), without blocking."""
+        out = {}
+        for n in names:
+            cam, scale = self.cameras.get(n), self._depth_scale.get(n)
+            if cam is None or scale is None:
+                continue
+            try:
+                cam.read_latest()  # polls and keeps the newest aligned frameset
+                frame = cam._last_frameset.get_depth_frame()  # noqa: SLF001 - same frameset as the colour image
+            except Exception:  # noqa: BLE001
+                continue
+            if frame:
+                out[n] = np.asanyarray(frame.get_data()).astype(np.float32) * scale
+        return out
 
 
 class SimBackend:
@@ -99,6 +126,14 @@ class SimBackend:
             "right": grip.get("right", {}).get("holding_position"),
         }
         self.object_in_gripper = {"left": False, "right": False}
+        #: Tests can set a function (camera name, state) -> depth image in metres.
+        self.depth_fn = None
+
+    def read_depth(self, names: list[str]) -> dict[str, np.ndarray]:
+        if self.depth_fn is None:
+            return {}
+        state = self.read_state()
+        return {n: self.depth_fn(n, state) for n in names if n in self.camera_names}
 
     def connect(self) -> None:
         pass

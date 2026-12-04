@@ -28,6 +28,11 @@ DEFAULTS: dict[str, Any] = {
         "abort_tracking_error_deg": 20.0,
         "confirm_motions": False,
         "control_hz": 50.0,
+        # Gripper clearance from the wrist depth cameras (named like the arms: left / right).
+        "max_cartesian_cm": 5.0,       # largest straight-line jaw-tip move per move_gripper call
+        "gripper_clearance_cm": 1.5,   # stop a move when a surface gets this close to the jaw tips
+        "jaw_tip_depth_cm": 10.0,      # depth of the jaw tips as seen by the wrist camera
+        "depth_zone": [0.25, 0.75, 0.5, 0.85],  # x0, x1, y0, y1 (image fractions) ahead of the jaws
     },
     "images": {"max_width": 640, "jpeg_quality": 70},
     "server": {"host": "127.0.0.1", "port": 8765, "token": None},

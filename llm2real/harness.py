@@ -68,14 +68,28 @@ class Harness:
         #: Last commanded gripper targets. A gripper squeezing an object stalls short of its
         #: command, so later moves must keep re-sending the command, not the measured value.
         self._grip_cmd: dict[int, float] = {}
+        #: Last commanded 16-joint target. New goals start from it, not from the measured state:
+        #: under gravity a joint settles a little short of its target, and re-sending the measured
+        #: value as the next target would let the arms sag a bit more with every move.
+        self._cmd: np.ndarray | None = None
+        #: Arms whose wrist depth camera is watched during the current motion, with the clearance
+        #: (cm) each had when it started.
+        self._guard: dict[str, float] = {}
+        self.kin = self._load_kinematics()
 
     GRIPPERS = (N_ARM - 1, N_ALL - 1)
 
     def _base(self) -> np.ndarray:
-        """Starting point for a new goal: measured arm joints, commanded gripper values."""
+        """Starting point for a new goal: the last command, or the measured state before the first."""
+        if self._cmd is not None:
+            return self._cmd.copy()
         state = self.backend.read_state()
-        for idx, value in self._grip_cmd.items():
-            state[idx] = value
+        for idx in self.GRIPPERS:
+            # A gripper never commanded yet may rest outside the plugin's limit (opened by hand,
+            # or a build with a wider range); hold it at the nearest allowed value instead of
+            # rejecting every move.
+            state[idx] = self._grip_cmd.get(
+                idx, float(np.clip(state[idx], self.safety.hard.lower[idx], self.safety.hard.upper[idx])))
         return state
 
     def _hold(self) -> None:
@@ -150,6 +164,7 @@ class Harness:
         arm_idx = [i for i in range(N_ALL) if i not in (N_ARM - 1, N_ALL - 1)]
         for k, target in enumerate(path):
             if self._stop.is_set():
+                self._cmd = None  # hold where the arms are now, not at the unfinished goal
                 self._hold()
                 raise Stopped("Motion stopped on request; holding position.")
             self.backend.send(target, dt * 1.5)
@@ -157,17 +172,31 @@ class Harness:
                 state = self.backend.read_state()
                 err = np.abs(state[arm_idx] - path[max(0, k - check_every)][arm_idx])
                 if err.max() > abort:
+                    self._cmd = None
                     self._hold()
                     j = arm_idx[int(err.argmax())]
                     raise Stopped(
                         f"Aborted: {ALL_JOINTS[j]} lagged its setpoint by {err.max():.0f} deg "
                         "(blocked or collision?). Holding current position."
                     )
+            if self._guard and k % (2 * check_every) == 0 and k > 0:
+                limit = float(self.cfg["safety"]["gripper_clearance_cm"])
+                for arm, (cm, missing) in self.clearance(list(self._guard)).items():
+                    # Only stop when getting closer: moving away from a near surface stays allowed.
+                    if cm < limit and cm < self._guard[arm] - 0.3:
+                        self._cmd = None
+                        self._hold()
+                        why = "mostly no depth reading" if missing > 0.5 else f"a surface {cm:.1f} cm past the jaw tips"
+                        raise Stopped(
+                            f"Stopped: the {arm} wrist camera sees {why} (limit {limit:.1f} cm). Holding "
+                            "position. Back off or lift, or use allow_close=true for a deliberate grasp/place."
+                        )
             sleep = t0 + (k + 1) * dt - time.monotonic()
             if sleep > 0:
                 time.sleep(sleep)
         for idx in self.GRIPPERS:
             self._grip_cmd[idx] = float(path[-1][idx])
+        self._cmd = np.array(path[-1], dtype=np.float64)
         time.sleep(0.25)  # settle
         return self.backend.read_state(), notes
 
@@ -181,17 +210,24 @@ class Harness:
         state, _ = self._stream(path, 1.0 / hz)
         return state
 
-    def _move(self, goal: np.ndarray, what: str, arms, speed_scale: float = 1.0, check_step: bool = True) -> Result:
+    def _start_guard(self, arms, allow_close: bool) -> None:
+        self._guard = {} if allow_close else {a: c for a, (c, _) in self.clearance(arms).items()}
+
+    def _move(self, goal: np.ndarray, what: str, arms, speed_scale: float = 1.0, check_step: bool = True,
+              allow_close: bool = False) -> Result:
         with self._lock:
             self._stop.clear()
             current = self.backend.read_state()
             goal = self.safety.check_target(goal, current, check_step=check_step)
             self._ask(what)
+            self._start_guard(arms, allow_close)
             try:
                 state = self._ramp(goal, speed_scale)
             except Stopped as stop:
                 state = self.backend.read_state()
                 return Result(f"{stop}\nState:\n{self._format_state(state)}", is_error=True)
+            finally:
+                self._guard = {}
             err = np.abs(state - goal)
             notes = []
             for arm in arms:
@@ -205,16 +241,66 @@ class Harness:
                 text += "\nNote: " + " ".join(notes)
             return Result(text)
 
+    def _load_kinematics(self):
+        """Kinematics from the OpenArm MuJoCo model, or None if mujoco or the model is missing."""
+        try:
+            from llm2real.kinematics import Kinematics, find_model
+
+            path = find_model((self.cfg.get("kinematics") or {}).get("model"))
+            return Kinematics(path) if path else None
+        except Exception:  # noqa: BLE001 - optional feature
+            return None
+
+    def _pose_text(self, state: np.ndarray, arms=ARMS) -> str:
+        if self.kin is None:
+            return ""
+        return "\n".join(self.kin.describe(arm, state[arm_slice(arm)][:N_ARM - 1]) for arm in arms)
+
+    def clearance(self, arms=ARMS) -> dict[str, tuple[float, float]]:
+        """Per arm: (cm from the jaw tips to the nearest surface ahead of them, fraction without depth).
+
+        Uses the wrist depth camera named like the arm. A zone that is mostly without depth counts
+        as 0 cm: the surface is closer than the sensor's minimum range (about 7 cm), or blocked.
+        """
+        sc = self.cfg["safety"]
+        try:
+            depth = self.backend.read_depth([a for a in arms if a in self.backend.camera_names])
+        except Exception:  # noqa: BLE001 - never let the guard crash a motion
+            return {}
+        x0, x1, y0, y1 = sc["depth_zone"]
+        out = {}
+        for arm, d in depth.items():
+            h, w = d.shape
+            zone = d[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)]
+            valid = zone[zone > 0]
+            missing = 1.0 - valid.size / max(zone.size, 1)
+            near = 0.0 if missing > 0.5 else float(np.percentile(valid, 5)) * 100 - float(sc["jaw_tip_depth_cm"])
+            out[arm] = (near, missing)
+        return out
+
+    def _clearance_text(self, arms=ARMS) -> str:
+        lines = []
+        for arm, (cm, missing) in self.clearance(arms).items():
+            extra = " (mostly no depth: very close or blocked)" if missing > 0.5 else ""
+            lines.append(f"{arm} gripper: nearest surface ahead of the jaw tips {cm:.1f} cm{extra}")
+        return "\n".join(lines)
+
     # ------------------------------------------------------------------ tools
     def observe(self, cameras: list[str] | None = None, include_images: bool = True) -> Result:
         state = self.backend.read_state()
         text = "Current joint state (deg):\n" + self._format_state(state)
+        pose = self._pose_text(state)
+        if pose:
+            text += "\nGripper poses:\n" + pose
+        clear = self._clearance_text()
+        if clear:
+            text += "\nDepth (wrist cameras):\n" + clear
         images = self._images(cameras) if include_images else []
         if images:
             text += "\nImages: " + ", ".join(n for n, _ in images)
         return Result(text, images)
 
-    def move_arm(self, arm: str, joints: dict[str, float], speed: float = 1.0) -> Result:
+    def move_arm(self, arm: str, joints: dict[str, float], speed: float = 1.0, allow_close: bool = False) -> Result:
         if not joints:
             return Result("No joints given.", is_error=True)
         goal = self._base()
@@ -224,9 +310,10 @@ class Harness:
         except ValueError as error:
             return Result(str(error), is_error=True)
         desc = ", ".join(f"{k}={float(v):.1f}" for k, v in joints.items())
-        return self._guard(lambda: self._move(goal, f"move {arm} arm to {desc}", [arm], speed))
+        return self._guarded(lambda: self._move(goal, f"move {arm} arm to {desc}", [arm], speed,
+                                                allow_close=allow_close))
 
-    def nudge_arm(self, arm: str, deltas: dict[str, float], speed: float = 1.0) -> Result:
+    def nudge_arm(self, arm: str, deltas: dict[str, float], speed: float = 1.0, allow_close: bool = False) -> Result:
         if not deltas:
             return Result("No deltas given.", is_error=True)
         goal = self._base()
@@ -236,7 +323,40 @@ class Harness:
         except ValueError as error:
             return Result(str(error), is_error=True)
         desc = ", ".join(f"{k}{float(v):+.1f}" for k, v in deltas.items())
-        return self._guard(lambda: self._move(goal, f"nudge {arm} arm {desc}", [arm], speed))
+        return self._guarded(lambda: self._move(goal, f"nudge {arm} arm {desc}", [arm], speed,
+                                                allow_close=allow_close))
+
+    def move_gripper(self, arm: str, forward_cm: float = 0.0, left_cm: float = 0.0, up_cm: float = 0.0,
+                     along_jaws_cm: float = 0.0, speed: float = 1.0, allow_close: bool = False) -> Result:
+        """Move one arm's jaw tips in straight-line directions, keeping the gripper's orientation."""
+        if self.kin is None:
+            return Result("Kinematics unavailable (install mujoco and the OpenArm MuJoCo model).", is_error=True)
+        if arm not in ARMS:
+            return Result(f"arm must be one of {ARMS}", is_error=True)
+        base = self._base()
+        sl = arm_slice(arm)
+        q = base[sl][:N_ARM - 1]
+        p, rot = self.kin.fk(arm, q)
+        jaws = rot @ np.array([0.0, 0.0, -1.0])
+        delta = np.array([forward_cm, left_cm, up_cm], dtype=np.float64) / 100 + jaws * float(along_jaws_cm) / 100
+        dist = float(np.linalg.norm(delta))
+        limit = float(self.cfg["safety"].get("max_cartesian_cm", 5.0))
+        if dist * 100 > limit:
+            return Result(f"Rejected: {dist * 100:.1f} cm in one move (> {limit:.0f} cm); split the move.",
+                          is_error=True)
+        limits = self.safety.workspace if self.cfg["safety"]["enforce_workspace"] else self.safety.hard
+        q_new, pos_err, rot_err = self.kin.solve(arm, q, p + delta, rot, limits.lower[sl][:N_ARM - 1],
+                                                 limits.upper[sl][:N_ARM - 1])
+        if pos_err > 0.003 or rot_err > 2.0:
+            return Result(f"Cannot reach that within the allowed joint ranges (off by {pos_err * 100:.1f} cm, "
+                          f"{rot_err:.1f} deg). Try a smaller or different move.", is_error=True)
+        goal = base.copy()
+        goal[sl.start:sl.stop - 1] = q_new
+        desc = (f"move {arm} jaw tips forward {forward_cm:+.1f}, left {left_cm:+.1f}, up {up_cm:+.1f}, "
+                f"along jaws {along_jaws_cm:+.1f} cm")
+        res = self._guarded(lambda: self._move(goal, desc, [arm], speed, allow_close=allow_close))
+        res.text += "\n" + self.kin.describe(arm, self.backend.read_state()[sl][:N_ARM - 1])
+        return res
 
     def gripper(self, arm: str, action: str, value: float | None = None) -> Result:
         if arm not in ARMS:
@@ -262,7 +382,7 @@ class Harness:
         goal[idx] = target
 
         def run() -> Result:
-            res = self._move(goal, f"{action} {arm} gripper (target {target:.1f})", [arm])
+            res = self._move(goal, f"{action} {arm} gripper (target {target:.1f})", [arm], allow_close=True)
             if res.is_error:
                 return res
             pos = float(self.backend.read_state()[idx])
@@ -278,9 +398,9 @@ class Harness:
                 msg = f"Gripper at {pos:.1f}."
             return Result(f"{res.text}\n{msg}")
 
-        return self._guard(run)
+        return self._guarded(run)
 
-    def go_to_pose(self, name: str, arms: str = "both", speed: float = 1.0) -> Result:
+    def go_to_pose(self, name: str, arms: str = "both", speed: float = 1.0, allow_close: bool = False) -> Result:
         poses = self.poses()
         if name not in poses:
             return Result(f"Unknown pose {name!r}. Known: {', '.join(sorted(poses))}", is_error=True)
@@ -292,8 +412,8 @@ class Harness:
         for arm in which:
             sl = arm_slice(arm)
             goal[sl.start : sl.stop - 1] = pose[sl.start : sl.stop - 1]  # grippers unchanged
-        return self._guard(lambda: self._move(goal, f"go to pose '{name}' ({arms}, grippers unchanged)", which,
-                                              speed, check_step=False))
+        return self._guarded(lambda: self._move(goal, f"go to pose '{name}' ({arms}, grippers unchanged)", which,
+                                                speed, check_step=False, allow_close=allow_close))
 
     def list_poses(self) -> Result:
         lines = []
@@ -323,7 +443,8 @@ class Harness:
         lines = [f"- {n}: {m['duration_s']} s (episode {m['episode']})" for n, m in motions.items()]
         return Result("Recorded motions (replayed from the teleop dataset; scene may differ!):\n" + "\n".join(lines))
 
-    def play_motion(self, name: str, arms: str = "both", speed: float = 1.0, relative: bool = False) -> Result:
+    def play_motion(self, name: str, arms: str = "both", speed: float = 1.0, relative: bool = False,
+                    allow_close: bool = False) -> Result:
         path = self.assets / "motions" / f"{name}.npz"
         if not path.exists():
             return Result(f"Unknown motion {name!r}; call list_motions.", is_error=True)
@@ -349,6 +470,7 @@ class Harness:
                 self._ask(f"play motion '{name}' ({arms}, speed {speed}, relative={relative})")
                 hz = float(self.cfg["safety"]["control_hz"])
                 path = self.safety.retime(traj_adj, fps, speed, hz)
+                self._start_guard(which, allow_close)
                 try:
                     lead_in = np.abs(traj_adj[0] - current).max()
                     if lead_in > 1.0:
@@ -357,10 +479,12 @@ class Harness:
                 except Stopped as stop:
                     state = self.backend.read_state()
                     return Result(f"{stop}\nState:\n{self._format_state(state)}", is_error=True)
+                finally:
+                    self._guard = {}
                 return Result(f"Played motion '{name}' in {len(path) / hz:.1f} s (recorded {len(traj) / fps:.1f} s)."
                               f"\nState:\n{self._format_state(state, which)}")
 
-        return self._guard(run)
+        return self._guarded(run)
 
     def show_reference(self, keyframe: str) -> Result:
         refs = self.profile.get("reference_frames", {})
@@ -380,7 +504,7 @@ class Harness:
     def safety_info(self) -> Result:
         return Result(self.safety.describe())
 
-    def _guard(self, fn: Callable[[], Result]) -> Result:
+    def _guarded(self, fn: Callable[[], Result]) -> Result:
         try:
             return fn()
         except SafetyError as error:

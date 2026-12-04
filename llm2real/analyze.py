@@ -212,6 +212,11 @@ def analyze(root: Path, out: Path, repo: str | None = None, videos: bool = False
         return sum(np.abs(v["state"][v["keys"][n]] - poses[n]["joints"]).mean() for n, _ in KEYFRAMES)
 
     medoid = min(good, key=lambda e: dist(good[e]))
+    # A real pose (not a median) that every recorded motion of the medoid episode starts from.
+    poses["start"] = {
+        "description": f"first frame of demo episode {medoid}, where the recorded motions start",
+        "joints": np.round(good[medoid]["state"][0], 1).tolist(),
+    }
 
     out.mkdir(parents=True, exist_ok=True)
     (out / "motions").mkdir(exist_ok=True)

@@ -173,3 +173,70 @@ def test_mcp_server_stdio():
         assert "image" in kinds and kinds[0] == "text"
     finally:
         proc.kill()
+
+
+def _depth_from_elbow(start_elbow: float):
+    """Fake wrist depth: the surface gets 1 cm closer per degree the left elbow opens up."""
+    def fn(name, state):
+        cm = 13.0 - (start_elbow - state[joint_index("left", "elbow")])  # 3 cm past the jaw tips at start
+        return np.full((48, 64), max(cm, 0.0) / 100, dtype=np.float32)
+    return fn
+
+
+def test_observe_reports_gripper_clearance(ex):
+    ex.h.backend.depth_fn = _depth_from_elbow(state_of(ex)[joint_index("left", "elbow")])
+    r = ex.call("observe", {"include_images": False})
+    assert "left gripper: nearest surface ahead of the jaw tips 3.0 cm" in r.text
+
+
+def test_depth_guard_stops_approach_and_allows_backing_off(ex):
+    elbow = joint_index("left", "elbow")
+    start = state_of(ex)[elbow]
+    ex.h.backend.depth_fn = _depth_from_elbow(start)
+    r = ex.call("nudge_arm", {"arm": "left", "deltas": {"elbow": -10}, "speed": 0.2})
+    assert r.is_error and "left wrist camera" in r.text, r.text
+    stopped_at = state_of(ex)[elbow]
+    assert start - stopped_at < 4.0  # stopped near 1.5 cm clearance, well before the full 10 deg
+    back = ex.call("nudge_arm", {"arm": "left", "deltas": {"elbow": 3}, "speed": 0.5})
+    assert not back.is_error, back.text  # moving away from the surface is allowed
+
+
+def test_allow_close_disables_depth_guard(ex):
+    elbow = joint_index("left", "elbow")
+    start = state_of(ex)[elbow]
+    ex.h.backend.depth_fn = _depth_from_elbow(start)
+    r = ex.call("nudge_arm", {"arm": "left", "deltas": {"elbow": -5}, "speed": 0.5, "allow_close": True})
+    assert not r.is_error, r.text
+
+
+def test_moves_start_from_last_command_not_measured_sag(ex):
+    """A joint that settles short of its target must not ratchet the next target down."""
+    sp = joint_index("right", "wrist_pitch")
+    ex.call("nudge_arm", {"arm": "right", "deltas": {"wrist_pitch": 2}})
+    commanded = ex.h._cmd[sp]
+    ex.h.backend._state[sp] -= 2.0  # sag: measured falls 2 deg below the command
+    ex.call("nudge_arm", {"arm": "left", "deltas": {"wrist_roll": 2}})
+    assert ex.h._cmd[sp] == pytest.approx(commanded)  # the idle arm keeps its command
+
+
+def test_move_gripper_moves_jaw_tips_in_a_straight_line(ex):
+    h = ex.h
+    if h.kin is None:
+        pytest.skip("mujoco / OpenArm model not available")
+    from llm2real.constants import arm_slice
+
+    sl = arm_slice("left")
+    before, rot_before = h.kin.fk("left", h.backend.read_state()[sl][:7])
+    r = ex.call("move_gripper", {"arm": "left", "up_cm": 2.0, "speed": 1.0})
+    assert not r.is_error, r.text
+    after, rot_after = h.kin.fk("left", h.backend.read_state()[sl][:7])
+    assert np.allclose((after - before) * 100, [0, 0, 2.0], atol=0.4)
+    assert np.allclose(rot_after, rot_before, atol=0.03)
+    assert "jaw tips at" in ex.call("observe", {"include_images": False}).text
+
+
+def test_move_gripper_rejects_long_moves(ex):
+    if ex.h.kin is None:
+        pytest.skip("mujoco / OpenArm model not available")
+    r = ex.call("move_gripper", {"arm": "left", "forward_cm": 8})
+    assert r.is_error and "split the move" in r.text

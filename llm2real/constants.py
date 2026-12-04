@@ -34,8 +34,8 @@ _COMMON = {
     "wrist_roll": (-80.0, 80.0),
 }
 HARD_LIMITS: dict[str, dict[str, tuple[float, float]]] = {
-    "left": {**_COMMON, "gripper": (0.0, 65.0)},
-    "right": {**_COMMON, "gripper": (-65.0, 0.0)},
+    "left": {**_COMMON, "gripper": (0.0, 45.0)},  # Studio build: was 65, lowered so a squeeze does not overheat
+    "right": {**_COMMON, "gripper": (-45.0, 0.0)},
 }
 
 

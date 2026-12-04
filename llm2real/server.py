@@ -103,6 +103,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--confirm", action="store_true", help="ask in this terminal before every motion")
     ap.add_argument("--host")
     ap.add_argument("--port", type=int)
+    ap.add_argument("--start-pose", metavar="NAME",
+                    help="after connecting, move both arms slowly to this named pose (e.g. 'start')")
+    ap.add_argument("--start-speed", type=float, default=0.3, help="speed fraction for --start-pose")
     args = ap.parse_args(argv)
 
     overrides: dict = {}
@@ -118,6 +121,13 @@ def main(argv: list[str] | None = None) -> None:
     harness.connect()
     print(f"Backend: {cfg['robot']['backend']}; cameras: {harness.backend.camera_names}")
     print(harness.observe(include_images=False).text)
+    if args.start_pose:
+        print(f"Moving both arms to pose '{args.start_pose}' at speed {args.start_speed} (Ctrl-C holds)...", flush=True)
+        try:
+            print(harness.go_to_pose(args.start_pose, "both", args.start_speed).text, flush=True)
+        except KeyboardInterrupt:
+            harness._hold()
+            print("Start move interrupted; holding position.", flush=True)
     server = make_server(harness, host, port, cfg["server"]["token"])
     print(f"Serving on http://{host}:{port}  (Ctrl-C: stop motion, then disconnect)")
 

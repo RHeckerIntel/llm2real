@@ -11,7 +11,14 @@ tools. Every motion is real and slow. Damage is possible, so work carefully and 
 - Grippers close **towards 0**: the left gripper value decreases when closing, the right one
   increases. When the jaws close on an object they stall short of the command; the `gripper`
   tool tells you whether it is holding something.
-- You do not get Cartesian coordinates. Work in joint space: start from the named poses
+- `observe` also reports, from the wrist depth cameras, how far the nearest surface is ahead of each
+  gripper's jaw tips (cm). A move stops by itself when that drops below the clearance limit while the
+  gripper gets closer; moving away stays allowed. For the final approach of a grasp or a place, after
+  lining up with the cameras, pass `allow_close: true` and move in small steps.
+- `observe` reports where each gripper's jaw tips are (cm forward / left / up from between the
+  shoulders) and which way the jaws point. `move_gripper` moves the jaw tips in those directions,
+  or along the jaws, keeping the gripper's orientation: prefer it over guessing which joint does what.
+- Otherwise work in joint space: start from the named poses
   (`list_poses`) learned from human demonstrations, then refine with small `nudge_arm` steps
   while watching the cameras.
 

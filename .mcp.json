@@ -1,11 +1,11 @@
 {
   "mcpServers": {
     "llm2real": {
-      "command": "/home/intel/ronald/llm2real/.venv/bin/llm2real",
+      "command": "/home/nuc-asus-intel-1/ronald/llm2real/.venv/bin/llm2real",
       "args": ["mcp", "--url", "http://127.0.0.1:8765"]
     },
     "llm2real-sim": {
-      "command": "/home/intel/ronald/llm2real/.venv/bin/llm2real",
+      "command": "/home/nuc-asus-intel-1/ronald/llm2real/.venv/bin/llm2real",
       "args": ["mcp", "--sim"]
     }
   }
